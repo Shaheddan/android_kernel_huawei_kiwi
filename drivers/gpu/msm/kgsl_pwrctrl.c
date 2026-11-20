@@ -1279,6 +1279,20 @@ int kgsl_pwrctrl_init(struct kgsl_device *device)
 	pwr->min_pwrlevel = pdata->num_levels - 2;
 	pwr->thermal_pwrlevel = 0;
 
+	/*
+	 * kiwi: levels faster than "kiwi,boot-max-pwrlevel" are overclock
+	 * steps. The GPU starts capped there; userspace lowers max_pwrlevel
+	 * after boot to allow them.
+	 */
+	{
+		u32 boot_max;
+
+		if (!of_property_read_u32(device->pdev->dev.of_node,
+					  "kiwi,boot-max-pwrlevel", &boot_max) &&
+		    boot_max < pdata->num_levels - 1)
+			pwr->max_pwrlevel = boot_max;
+	}
+
 	pwr->active_pwrlevel = pdata->init_level;
 	pwr->default_pwrlevel = pdata->init_level;
 	pwr->init_pwrlevel = pdata->init_level;

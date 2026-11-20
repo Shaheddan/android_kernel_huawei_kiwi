@@ -35,6 +35,8 @@ static DEFINE_MUTEX(l2bw_lock);
 static struct clk *cpu_clk[NR_CPUS];
 static struct clk *l2_clk;
 static DEFINE_PER_CPU(struct cpufreq_frequency_table *, freq_table);
+/* kiwi: stock top clock per CPU, from "kiwi,boot-max-<cpu>" (0 = none) */
+static DEFINE_PER_CPU(unsigned int, boot_max_freq);
 static bool hotplug_ready;
 
 struct cpufreq_suspend_t {
@@ -142,6 +144,16 @@ static int msm_cpufreq_init(struct cpufreq_policy *policy)
 
 	if (cpufreq_frequency_table_cpuinfo(policy, table))
 		pr_err("cpufreq: failed to get policy min/max\n");
+
+	/*
+	 * kiwi: the clocks above the stock top clock are overclock steps.
+	 * A new policy starts at the stock clock and only userspace raises
+	 * scaling_max_freq past it, after boot. cpufreq keeps that user
+	 * limit across hotplug, so this only matters the first time.
+	 */
+	if (per_cpu(boot_max_freq, policy->cpu) &&
+	    policy->max > per_cpu(boot_max_freq, policy->cpu))
+		policy->max = per_cpu(boot_max_freq, policy->cpu);
 
 	cur_freq = clk_get_rate(cpu_clk[policy->cpu])/1000;
 
@@ -447,6 +459,17 @@ static int __init msm_cpufreq_probe(struct platform_device *pdev)
 			ftbl = per_cpu(freq_table, cpu - 1);
 		}
 		per_cpu(freq_table, cpu) = ftbl;
+	}
+
+	/* A CPU without its own boot limit uses its clock sibling's. */
+	for_each_possible_cpu(cpu) {
+		u32 khz = 0;
+
+		snprintf(tbl_name, sizeof(tbl_name), "kiwi,boot-max-%d", cpu);
+		if (of_property_read_u32(dev->of_node, tbl_name, &khz) &&
+		    cpu > 0 && cpu_clk[cpu] == cpu_clk[cpu - 1])
+			khz = per_cpu(boot_max_freq, cpu - 1);
+		per_cpu(boot_max_freq, cpu) = khz;
 	}
 
 	return 0;
