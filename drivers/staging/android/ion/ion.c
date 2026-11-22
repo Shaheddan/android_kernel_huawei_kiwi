@@ -1491,6 +1491,33 @@ static int ion_sync_for_device(struct ion_client *client, int fd)
 	return 0;
 }
 
+/*
+ * Codec2's ION allocator (and anything else that doesn't care) passes
+ * every bit in the heap mask. We walk heaps from the highest id down, and
+ * on msm the top ids are the audio, qseecom and modem carveouts, so those
+ * buffers chew through firmware memory before ever touching the system
+ * heap. The modem one isn't even normal RAM to us and zeroing it oopses.
+ * Keep "any heap" requests from userspace on the system heap.
+ */
+static unsigned int ion_user_heap_mask(struct ion_device *dev,
+				       unsigned int heap_id_mask)
+{
+	struct ion_heap *heap;
+	unsigned int mask = 0;
+
+	if (heap_id_mask != ~0U)
+		return heap_id_mask;
+
+	down_read(&dev->lock);
+	plist_for_each_entry(heap, &dev->heaps, node) {
+		if (heap->type == ION_HEAP_TYPE_SYSTEM)
+			mask |= 1 << heap->id;
+	}
+	up_read(&dev->lock);
+
+	return mask ? mask : heap_id_mask;
+}
+
 /* fix up the cases where the ioctl direction bits are incorrect */
 static unsigned int ion_ioctl_dir(unsigned int cmd)
 {
@@ -1535,7 +1562,8 @@ static long ion_ioctl(struct file *filp, unsigned int cmd, unsigned long arg)
 
 		handle = __ion_alloc(client, data.allocation.len,
 						data.allocation.align,
-						data.allocation.heap_id_mask,
+						ion_user_heap_mask(dev,
+						data.allocation.heap_id_mask),
 						data.allocation.flags, true);
 		if (IS_ERR(handle))
 			return PTR_ERR(handle);
