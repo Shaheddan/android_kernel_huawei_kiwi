@@ -35,6 +35,11 @@
  * rgb: Always available with MDSS. Used for color temperature and
  *      user-level calibration. Takes a string of "r g b".
  *
+ * pa: Picture adjustment of the display engine, on MDP 1.03 and newer.
+ *      Takes "hue saturation value contrast" with the same numbers as
+ *      KCAL: hue 0-1535, the others 128-383, where 255 leaves that value
+ *      alone. "0 255 255 255" switches the block off.
+ *
  * cabc: Content Adaptive Backlight Control. Must be configured
  *      in the panel devicetree. Up to three levels.
  * sre: Sunlight Readability Enhancement. Must be configured in
@@ -161,6 +166,51 @@ static int mdss_livedisplay_update_pcc(struct mdss_livedisplay_ctx *mlc)
 	pcc_cfg.b.b = mlc->b;
 
 	return mdss_mdp_user_pcc_config(&pcc_cfg);
+}
+
+#define PA_NEUTRAL 255
+
+/*
+ * global hue / saturation / value / contrast through PA v2, the same way
+ * KCAL drives it, so the numbers people know from KCAL mean the same here.
+ * Only the global adjustments: six-zone and memory colours stay untouched.
+ */
+static int mdss_livedisplay_update_pa(struct mdss_livedisplay_ctx *mlc)
+{
+	static struct mdp_pa_v2_cfg_data pa_cfg;
+	struct mdss_data_type *mdata = mdss_mdp_get_mdata();
+	u32 copyback = 0;
+	bool neutral;
+
+	if (mlc == NULL)
+		return -ENODEV;
+
+	WARN_ON(!mutex_is_locked(&mlc->lock));
+
+	if (mdata == NULL || mdata->mdp_rev < MDSS_MDP_HW_REV_103)
+		return -ENODEV;
+
+	neutral = mlc->pa_hue == 0 && mlc->pa_sat == PA_NEUTRAL &&
+		  mlc->pa_val == PA_NEUTRAL && mlc->pa_cont == PA_NEUTRAL;
+
+	pr_info("%s: hue=%d sat=%d val=%d cont=%d\n", __func__,
+		mlc->pa_hue, mlc->pa_sat, mlc->pa_val, mlc->pa_cont);
+
+	memset(&pa_cfg, 0, sizeof(struct mdp_pa_v2_cfg_data));
+
+	pa_cfg.block = mlc->mfd->index + MDP_LOGICAL_BLOCK_DISP_0;
+	pa_cfg.pa_v2_data.flags = MDP_PP_OPS_WRITE |
+		(neutral ? MDP_PP_OPS_DISABLE : MDP_PP_OPS_ENABLE) |
+		MDP_PP_PA_HUE_ENABLE | MDP_PP_PA_HUE_MASK |
+		MDP_PP_PA_SAT_ENABLE | MDP_PP_PA_SAT_MASK |
+		MDP_PP_PA_VAL_ENABLE | MDP_PP_PA_VAL_MASK |
+		MDP_PP_PA_CONT_ENABLE | MDP_PP_PA_CONT_MASK;
+	pa_cfg.pa_v2_data.global_hue_adj = mlc->pa_hue;
+	pa_cfg.pa_v2_data.global_sat_adj = mlc->pa_sat;
+	pa_cfg.pa_v2_data.global_val_adj = mlc->pa_val;
+	pa_cfg.pa_v2_data.global_cont_adj = mlc->pa_cont;
+
+	return mdss_mdp_pa_v2_config(&pa_cfg, &copyback);
 }
 
 /*
@@ -323,6 +373,10 @@ out:
 	// Restore saved RGB settings
 	if (mlc->updated & MODE_RGB)
 		mdss_livedisplay_update_pcc(mlc);
+
+	// And the picture adjustment
+	if (mlc->updated & MODE_PA)
+		mdss_livedisplay_update_pa(mlc);
 
 	mlc->updated = 0;
 	mutex_unlock(&mlc->lock);
@@ -626,6 +680,65 @@ static ssize_t mdss_livedisplay_set_rgb(struct device *dev,
 	return ret;
 }
 
+static ssize_t mdss_livedisplay_get_pa(struct device *dev,
+				       struct device_attribute *attr,
+				       char *buf)
+{
+	struct fb_info *fbi = dev_get_drvdata(dev);
+	struct msm_fb_data_type *mfd = (struct msm_fb_data_type *)fbi->par;
+	struct mdss_livedisplay_ctx *mlc;
+
+	if (mfd == NULL)
+		return -ENODEV;
+
+	mlc = get_ctx(mfd);
+
+	return scnprintf(buf, PAGE_SIZE, "%d %d %d %d\n", mlc->pa_hue,
+			 mlc->pa_sat, mlc->pa_val, mlc->pa_cont);
+}
+
+static ssize_t mdss_livedisplay_set_pa(struct device *dev,
+				       struct device_attribute *attr,
+				       const char *buf, size_t count)
+{
+	int hue = 0, sat = 0, val = 0, cont = 0;
+	struct fb_info *fbi = dev_get_drvdata(dev);
+	struct msm_fb_data_type *mfd = (struct msm_fb_data_type *)fbi->par;
+	struct mdss_livedisplay_ctx *mlc;
+
+	if (mfd == NULL)
+		return -ENODEV;
+
+	if (count > 31)
+		return -EINVAL;
+
+	mlc = get_ctx(mfd);
+
+	if (sscanf(buf, "%d %d %d %d", &hue, &sat, &val, &cont) != 4)
+		return -EINVAL;
+
+	// KCAL's limits
+	if (hue < 0 || hue > 1535)
+		return -EINVAL;
+	if (sat < 128 || sat > 383)
+		return -EINVAL;
+	if (val < 128 || val > 383)
+		return -EINVAL;
+	if (cont < 128 || cont > 383)
+		return -EINVAL;
+
+	mutex_lock(&mlc->lock);
+	mlc->pa_hue = hue;
+	mlc->pa_sat = sat;
+	mlc->pa_val = val;
+	mlc->pa_cont = cont;
+	mutex_unlock(&mlc->lock);
+
+	mdss_livedisplay_update(mlc, MODE_PA);
+
+	return count;
+}
+
 static DEVICE_ATTR(cabc, S_IRUGO | S_IWUSR | S_IWGRP, mdss_livedisplay_get_cabc,
 		   mdss_livedisplay_set_cabc);
 static DEVICE_ATTR(sre, S_IRUGO | S_IWUSR | S_IWGRP, mdss_livedisplay_get_sre,
@@ -645,6 +758,8 @@ static DEVICE_ATTR(srgb, S_IRUGO | S_IWUSR | S_IWGRP, mdss_livedisplay_get_srgb,
 		   mdss_livedisplay_set_srgb);
 static DEVICE_ATTR(rgb, S_IRUGO | S_IWUSR | S_IWGRP, mdss_livedisplay_get_rgb,
 		   mdss_livedisplay_set_rgb);
+static DEVICE_ATTR(pa, S_IRUGO | S_IWUSR | S_IWGRP, mdss_livedisplay_get_pa,
+		   mdss_livedisplay_set_pa);
 
 int mdss_livedisplay_parse_dt(struct device_node *np,
 			      struct mdss_panel_info *pinfo)
@@ -770,8 +885,10 @@ int mdss_livedisplay_parse_dt(struct device_node *np,
 			"cm,mdss-livedisplay-post-cmd",
 			&mlc->post_cmds_len);
 
-	mlc->caps |= MODE_RGB;
+	mlc->caps |= MODE_RGB | MODE_PA;
 	mlc->r = mlc->g = mlc->b = 32768;
+	mlc->pa_hue = 0;
+	mlc->pa_sat = mlc->pa_val = mlc->pa_cont = PA_NEUTRAL;
 	mlc->updated = 0;
 
 	mutex_init(&mlc->lock);
@@ -795,6 +912,10 @@ int mdss_livedisplay_create_sysfs(struct msm_fb_data_type *mfd)
 		return 0;
 
 	rc = sysfs_create_file(&mfd->fbi->dev->kobj, &dev_attr_rgb.attr);
+	if (rc)
+		goto sysfs_err;
+
+	rc = sysfs_create_file(&mfd->fbi->dev->kobj, &dev_attr_pa.attr);
 	if (rc)
 		goto sysfs_err;
 

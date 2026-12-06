@@ -71,6 +71,7 @@ struct mdss_livedisplay_ctx {
 	unsigned int caps;
 
 	uint32_t r, g, b;
+	uint32_t pa_hue, pa_sat, pa_val, pa_cont;
 
 	struct msm_fb_data_type *mfd;
 
@@ -108,6 +109,7 @@ enum {
 	MODE_CABC_COLOR_ENHANCE	= 0x040,
 	MODE_HIGH_BRIGHTNESS	= 0x080,
 	MODE_SRGB		= 0x100,
+	MODE_PA			= 0x200,
 	MODE_UPDATE_ALL		= 0xFFF,
 };
 
