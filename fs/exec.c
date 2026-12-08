@@ -1737,6 +1737,25 @@ int get_dumpable(struct mm_struct *mm)
 	return __get_dumpable(mm->flags);
 }
 
+#ifdef CONFIG_KSU
+extern bool ksu_execveat_hook __read_mostly;
+extern int ksu_handle_execveat(int *fd, struct filename **filename_ptr,
+			       void *argv, void *envp, int *flags);
+extern int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr,
+					void *argv, void *envp, int *flags);
+
+static void ksu_execve_hook(struct filename **path, struct user_arg_ptr *argv,
+			    struct user_arg_ptr *envp)
+{
+	int fd = AT_FDCWD, flags = 0;
+
+	if (unlikely(ksu_execveat_hook))
+		ksu_handle_execveat(&fd, path, argv, envp, &flags);
+	else
+		ksu_handle_execveat_sucompat(&fd, path, NULL, NULL, NULL);
+}
+#endif
+
 SYSCALL_DEFINE3(execve,
 		const char __user *, filename,
 		const char __user *const __user *, argv,
@@ -1744,6 +1763,14 @@ SYSCALL_DEFINE3(execve,
 {
 	struct filename *path = getname(filename);
 	int error = PTR_ERR(path);
+#ifdef CONFIG_KSU
+	if (!IS_ERR(path)) {
+		struct user_arg_ptr uargv = { .ptr.native = argv };
+		struct user_arg_ptr uenvp = { .ptr.native = envp };
+
+		ksu_execve_hook(&path, &uargv, &uenvp);
+	}
+#endif
 	if (!IS_ERR(path)) {
 		error = do_execve(path->name, argv, envp);
 		putname(path);
@@ -1757,6 +1784,14 @@ asmlinkage long compat_sys_execve(const char __user * filename,
 {
 	struct filename *path = getname(filename);
 	int error = PTR_ERR(path);
+#ifdef CONFIG_KSU
+	if (!IS_ERR(path)) {
+		struct user_arg_ptr uargv = { .is_compat = true, .ptr.compat = argv };
+		struct user_arg_ptr uenvp = { .is_compat = true, .ptr.compat = envp };
+
+		ksu_execve_hook(&path, &uargv, &uenvp);
+	}
+#endif
 	if (!IS_ERR(path)) {
 		error = compat_do_execve(path->name, argv, envp);
 		putname(path);
