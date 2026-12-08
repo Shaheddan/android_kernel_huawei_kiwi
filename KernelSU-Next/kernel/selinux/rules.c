@@ -58,13 +58,19 @@ extern int avc_ss_reset(struct selinux_avc *avc, u32 seqno);
 // reset avc cache table, otherwise the new rules will not take effect if already denied
 static void reset_avc_cache()
 {
-	#if defined(KSU_COMPAT_USE_SELINUX_STATE)
+#ifdef KSU_COMPAT_USE_SELINUX_STATE
 	u32 seqno = selinux_state.ss ? ++selinux_state.ss->latest_granting : 1;
-	#else
-	/* 4.9: no selinux_state; use a monotonic local seqno for AVC/policyload notifications */
-	static u32 ksu_avc_seqno = 1;
-	u32 seqno = ++ksu_avc_seqno;
-	#endif
+#else
+	/*
+	 * No selinux_state before 4.17: latest_granting is private to
+	 * services.c, so keep the seqno 0 this code used before upstream
+	 * 0550f9eb (the same as on the Galaxy A kernels). A local counter
+	 * pushes the AVC's latest_notif past latest_granting: from then on
+	 * every avc_insert() fails with "seqno 1 < latest_notif 2", the
+	 * cache stays empty and every permission check takes the slow path.
+	 */
+	u32 seqno = 0;
+#endif
 
 #if ((!defined(KSU_COMPAT_USE_SELINUX_STATE)) || \
 	LINUX_VERSION_CODE >= KERNEL_VERSION(6, 4, 0))
