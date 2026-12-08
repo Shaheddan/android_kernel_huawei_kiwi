@@ -15,7 +15,7 @@ static inline bool ksu_is_manager_appid_valid()
 
 static inline bool is_manager()
 {
-    return current_uid().val == 0;
+    return __kuid_val(current_uid()) == 0;
 }
 
 static inline bool is_uid_manager(uid_t uid)
@@ -46,7 +46,7 @@ static inline bool ksu_is_manager_appid_valid()
 
 static inline bool is_manager()
 {
-	return unlikely(ksu_manager_appid == current_uid().val % KSU_PER_USER_RANGE);
+	return unlikely(ksu_manager_appid == __kuid_val(current_uid()) % KSU_PER_USER_RANGE);
 }
 
 static inline bool is_uid_manager(uid_t uid)

@@ -87,7 +87,7 @@ int ksu_handle_faccessat(int *dfd, const char __user **filename_user,
 		return 0;
 	}
 
-	if (!ksu_is_allow_uid_for_current(current_uid().val)) {
+	if (!ksu_is_allow_uid_for_current(__kuid_val(current_uid()))) {
 		return 0;
 	}
 
@@ -113,7 +113,7 @@ int ksu_handle_stat(int *dfd, const char __user **filename_user, int *flags)
 		return 0;
 	}
 
-	if (!ksu_is_allow_uid_for_current(current_uid().val)) {
+	if (!ksu_is_allow_uid_for_current(__kuid_val(current_uid()))) {
 		return 0;
 	}
 
@@ -155,7 +155,7 @@ static long ksu_handle_execve_sucompat_common(const char __user **filename_user,
 	if (!ksu_su_compat_enabled)
 		goto do_orig_execve;
 
-	if (!ksu_is_allow_uid_for_current(current_uid().val))
+	if (!ksu_is_allow_uid_for_current(__kuid_val(current_uid())))
 		goto do_orig_execve;
 
 	addr = untagged_addr((unsigned long)READ_ONCE(*filename_user));
@@ -248,7 +248,7 @@ int ksu_handle_execveat_sucompat(int *fd, struct filename **filename_ptr,
 	if (!ksu_su_compat_enabled)
 		return 0;
 
-	if (!ksu_is_allow_uid_for_current(current_uid().val))
+	if (!ksu_is_allow_uid_for_current(__kuid_val(current_uid())))
 		return 0;
 
 	filename = *filename_ptr;

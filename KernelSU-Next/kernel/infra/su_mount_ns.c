@@ -1,3 +1,4 @@
+#include <linux/cred.h>
 #include <linux/dcache.h>
 #include <linux/errno.h>
 #include <linux/fdtable.h>
@@ -20,6 +21,7 @@
 #include <uapi/linux/fs.h>
 #endif
 
+#include "compat/kernel_compat.h"
 #include "arch.h"
 #include "klog.h" // IWYU pragma: keep
 #include "ksu.h"
@@ -58,6 +60,7 @@ static void ksu_mnt_ns_global(void)
 
 try_setns:
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 11, 0)
     rcu_read_lock();
     // &init_task is not init, but swapper/idle, which forks the init process
     // so we need find init process
@@ -84,6 +87,18 @@ try_setns:
     struct file *ns_file = dentry_open(&ns_path, O_RDONLY, ksu_cred);
 
     path_put(&ns_path);
+#else
+    /*
+     * No ns_get_path() before 4.11: open init's namespace file through
+     * /proc instead, with KernelSU's credentials like dentry_open() above.
+     */
+    ; /* the try_setns label needs a statement before the declarations */
+    long ret;
+    const struct cred *saved_cred = override_creds(ksu_cred);
+    struct file *ns_file = filp_open("/proc/1/ns/mnt", O_RDONLY, 0);
+
+    revert_creds(saved_cred);
+#endif
     if (IS_ERR(ns_file)) {
         pr_warn("failed open file for init mount namespace: %ld\n",
                 PTR_ERR(ns_file));

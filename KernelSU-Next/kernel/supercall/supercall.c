@@ -142,7 +142,7 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
 		 * the always_allow GET_INFO / CHECK_SAFEMODE ioctls).
 		 * Restrict to root, manager, and apps allowed for su.
 		 */
-		if (current_uid().val != 0 && !allowed_for_su())
+		if (__kuid_val(current_uid()) != 0 && !allowed_for_su())
 			return 0;
 
 		tw = kzalloc(sizeof(*tw), GFP_ATOMIC);
@@ -164,7 +164,7 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
 
 	if (magic2 == CHANGE_MANAGER_UID) {
 		// only root is allowed for this command
-		if (current_uid().val != 0)
+		if (__kuid_val(current_uid()) != 0)
 			return 0;
 
 		pr_info("sys_reboot: ksu_set_manager_appid to: %d\n", cmd);
@@ -180,7 +180,7 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
 	
 	if (magic2 == GET_SULOG_DUMP_V2) {
 		// only root is allowed for this command
-		if (current_uid().val != 0)
+		if (__kuid_val(current_uid()) != 0)
 			return 0;
 
 		int ret = ksu_sulog_handle_compat_dump((void __user *)*arg);
@@ -193,7 +193,7 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
 
 	if (magic2 == CHANGE_KSUVER) {
 		// only root is allowed for this command
-		if (current_uid().val != 0)
+		if (__kuid_val(current_uid()) != 0)
 			return 0;
 
 		pr_info("sys_reboot: ksu_change_ksuver to: %d\n", cmd);
@@ -207,7 +207,7 @@ int ksu_handle_sys_reboot(int magic1, int magic2, unsigned int cmd,
 	// https://wiki.c2.com/?ThreeStarProgrammer
 	if (magic2 == CHANGE_SPOOF_UNAME) {
 		// only root is allowed for this command 
-		if (current_uid().val != 0)
+		if (__kuid_val(current_uid()) != 0)
 			return 0;
 
 		char release_buf[65];

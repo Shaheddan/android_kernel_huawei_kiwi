@@ -296,7 +296,7 @@ static __nocfi ssize_t ksu_sel_write(struct file *file, const char __user *ubuf,
 
     if (unlikely(!ksu_selinux_hide_enabled))
         goto passthrough;
-    if (current_uid().val < 10000)
+    if (__kuid_val(current_uid()) < 10000)
         goto passthrough;
 
     ino = file_inode(file)->i_ino;
@@ -352,7 +352,7 @@ static __nocfi ssize_t ksu_proc_pid_attr_write(struct file *file, const char __u
 
     if (unlikely(!ksu_selinux_hide_enabled))
         goto passthrough;
-    if (current_uid().val < 10000)
+    if (__kuid_val(current_uid()) < 10000)
         goto passthrough;
 
     attr_name = file->f_path.dentry->d_name.name;
@@ -460,7 +460,7 @@ static int ksu_prepare_fake_status_page(void)
 
 static __nocfi int ksu_status_open(struct inode *inode, struct file *filp)
 {
-    if (likely(ksu_selinux_hide_enabled && current_uid().val >= 10000)) {
+    if (likely(ksu_selinux_hide_enabled && __kuid_val(current_uid()) >= 10000)) {
         struct page *fp = smp_load_acquire(&ksu_fake_status_page);
         if (fp) {
             filp->private_data = fp;

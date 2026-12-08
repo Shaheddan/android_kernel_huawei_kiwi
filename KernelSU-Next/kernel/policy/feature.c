@@ -1,3 +1,4 @@
+#include "compat/kernel_compat.h"
 #include "feature.h"
 #include "klog.h" // IWYU pragma: keep
 
@@ -95,7 +96,9 @@ static int force_feature_param_set(const char *val, const struct kernel_param *k
 }
 
 static const struct kernel_param_ops force_feature_param_ops = {
+#ifdef KERNEL_PARAM_OPS_FL_NOARG
 	.flags = KERNEL_PARAM_OPS_FL_NOARG,
+#endif
 	.set = force_feature_param_set,
 };
 module_param_cb(force_feature, &force_feature_param_ops, NULL, 0);

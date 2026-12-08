@@ -89,11 +89,42 @@ static KSU_DECL_FSNOTIFY_OPS(ksu_handle_inode_event)
 	return 0;
 }
 
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 18, 0)
+/*
+ * Before 3.18 a group gets a struct fsnotify_event, and fsnotify calls
+ * should_send_event() for every event without checking it's there. The marks
+ * already filter on the masks we asked for, so just say yes.
+ */
+static bool ksu_should_send_event(struct fsnotify_group *group,
+				  struct inode *inode,
+				  struct fsnotify_mark *inode_mark,
+				  struct fsnotify_mark *vfsmount_mark,
+				  __u32 mask, void *data, int data_type)
+{
+	return true;
+}
+
+static int ksu_handle_event(struct fsnotify_group *group,
+			    struct fsnotify_mark *inode_mark,
+			    struct fsnotify_mark *vfsmount_mark,
+			    struct fsnotify_event *event)
+{
+	return ksu_handle_inode_event(group, event->to_tell, inode_mark,
+				      vfsmount_mark, event->mask, NULL,
+				      event->data_type,
+				      (ksu_fname_t)event->file_name,
+				      event->sync_cookie);
+}
+#endif
+
 static const struct fsnotify_ops ksu_ops = {
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 9, 0)
 	.handle_inode_event = ksu_handle_inode_event,
-#else
+#elif LINUX_VERSION_CODE >= KERNEL_VERSION(3, 18, 0)
 	.handle_event = ksu_handle_inode_event,
+#else
+	.should_send_event = ksu_should_send_event,
+	.handle_event = ksu_handle_event,
 #endif
 };
 

@@ -1,4 +1,14 @@
+#include <linux/version.h>
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 2, 0)
 #include <linux/lsm_hooks.h>
+#define KSU_LSM_STATIC static
+#else
+/* No LSM stacking: security/security.c calls these directly */
+#include <linux/security.h>
+#include <linux/key.h>
+#include <linux/dcache.h>
+#define KSU_LSM_STATIC
+#endif
 #include <linux/uidgid.h>
 #include <linux/version.h>
 #include <linux/binfmts.h>
@@ -17,7 +27,7 @@
 	defined(CONFIG_IS_HW_HISI) || defined(CONFIG_KSU_ALLOWLIST_WORKAROUND)
 struct key *init_session_keyring = NULL;
 
-static int ksu_key_permission(key_ref_t key_ref, const struct cred *cred,
+KSU_LSM_STATIC int ksu_key_permission(key_ref_t key_ref, const struct cred *cred,
 			      unsigned perm)
 {
 	if (init_session_keyring != NULL) {
@@ -34,13 +44,13 @@ static int ksu_key_permission(key_ref_t key_ref, const struct cred *cred,
 #endif
 
 #if LINUX_VERSION_CODE >= KERNEL_VERSION(6, 3, 0)
-static int ksu_inode_rename(struct mnt_idmap *idmap, struct inode *old_dir, struct dentry *old_dentry,
+KSU_LSM_STATIC int ksu_inode_rename(struct mnt_idmap *idmap, struct inode *old_dir, struct dentry *old_dentry,
 			    struct inode *new_dir, struct dentry *new_dentry)
 #elif LINUX_VERSION_CODE >= KERNEL_VERSION(5, 12, 0)
-static int ksu_inode_rename(struct user_namespace *mnt_userns, struct inode *old_dir, struct dentry *old_dentry,
+KSU_LSM_STATIC int ksu_inode_rename(struct user_namespace *mnt_userns, struct inode *old_dir, struct dentry *old_dentry,
 			    struct inode *new_dir, struct dentry *new_dentry)
 #else
-static int ksu_inode_rename(struct inode *old_dir, struct dentry *old_dentry,
+KSU_LSM_STATIC int ksu_inode_rename(struct inode *old_dir, struct dentry *old_dentry,
 			    struct inode *new_dir, struct dentry *new_dentry)
 #endif
 {
@@ -50,7 +60,7 @@ static int ksu_inode_rename(struct inode *old_dir, struct dentry *old_dentry,
 	}
 
 	// skip non system uid
-	if (current_uid().val != 1000) {
+	if (__kuid_val(current_uid()) != 1000) {
 		return 0;
 	}
 
@@ -99,12 +109,12 @@ static int ksu_inode_rename(struct inode *old_dir, struct dentry *old_dentry,
 	return 0;
 }
 
-static int ksu_task_fix_setuid(struct cred *new, const struct cred *old,
+KSU_LSM_STATIC int ksu_task_fix_setuid(struct cred *new, const struct cred *old,
 			       int flags)
 {
 	kuid_t new_uid = new->uid;
 
-	return ksu_handle_setresuid(old->uid.val, new_uid.val);
+	return ksu_handle_setresuid(__kuid_val(old->uid), __kuid_val(new_uid));
 }
 
 #ifndef DEVPTS_SUPER_MAGIC
@@ -125,6 +135,7 @@ int ksu_inode_permission(struct inode *inode, int mask)
 	return 0;
 }
 
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(4, 2, 0)
 static struct security_hook_list ksu_hooks[] = {
 #if LINUX_VERSION_CODE < KERNEL_VERSION(4, 10, 0) ||                           \
 	defined(CONFIG_IS_HW_HISI) || defined(CONFIG_KSU_ALLOWLIST_WORKAROUND)
@@ -154,6 +165,12 @@ void __init ksu_lsm_hook_init(void)
 #endif
 	pr_info("LSM hooks initialized.\n");
 }
+#else
+void __init ksu_lsm_hook_init(void)
+{
+	pr_info("LSM hooks: called from the security wrappers on this kernel.\n");
+}
+#endif
 #else
 void __init ksu_lsm_hook_init(void)
 {

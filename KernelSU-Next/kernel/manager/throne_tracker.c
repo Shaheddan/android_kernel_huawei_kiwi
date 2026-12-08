@@ -1,3 +1,4 @@
+#include "compat/kernel_compat.h"
 #include "ksu.h"
 #include "linux/cred.h"
 #include "linux/namei.h"
@@ -197,7 +198,7 @@ void search_manager(const char *path, int depth, struct list_head *uid_data)
 			if (stop)
 				goto skip_iterate;
 
-			struct my_dir_context ctx = { .ctx.actor = my_actor,
+			struct my_dir_context ctx = { .ctx.actor = (filldir_t)my_actor,
 										.data_path_list = &data_path_list,
 										.parent_dir = pos->dirpath,
 										.private_data = candidate_path,
@@ -296,13 +297,13 @@ void track_throne(bool prune_only)
 	loff_t line_start = 0;
 	char buf[KSU_MAX_PACKAGE_NAME];
 	for (;;) {
-		ssize_t count = kernel_read(fp, &chr, sizeof(chr), &pos);
+		ssize_t count = ksu_kernel_read_compat(fp, &chr, sizeof(chr), &pos);
 		if (count != sizeof(chr))
 			break;
 		if (chr != '\n')
 			continue;
 
-		count = kernel_read(fp, buf, sizeof(buf) - 1, &line_start);
+		count = ksu_kernel_read_compat(fp, buf, sizeof(buf) - 1, &line_start);
 		if (count <= 0) {
 			break;
 		}

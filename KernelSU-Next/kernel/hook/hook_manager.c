@@ -72,7 +72,7 @@ static void ksu_mark_running_process_locked()
             // skip kernel threads, but always allow pid 1
 			continue;
 		}
-		int uid = task_uid(t).val;
+		int uid = __kuid_val(task_uid(t));
 		const struct cred *cred = get_task_cred(t);
 		bool ksu_root_process =
 			uid == 0 && is_task_ksu_domain(cred);
@@ -374,7 +374,7 @@ static void ksu_sys_enter_handler(void *data, struct pt_regs *regs, long id)
 			uid_t ruid = (uid_t)PT_REGS_PARM1(regs);
 			uid_t euid = (uid_t)PT_REGS_PARM2(regs);
 			uid_t suid = (uid_t)PT_REGS_PARM3(regs);
-			ksu_handle_setresuid(current_uid().val, ruid);
+			ksu_handle_setresuid(__kuid_val(current_uid()), ruid);
 			return;
 		}
 	}

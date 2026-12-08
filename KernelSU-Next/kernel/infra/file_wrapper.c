@@ -15,6 +15,7 @@
 #include <linux/mount.h>
 #include <linux/module.h>
 
+#include "compat/kernel_compat.h"
 #include "objsec.h"
 
 #include "ksu.h"

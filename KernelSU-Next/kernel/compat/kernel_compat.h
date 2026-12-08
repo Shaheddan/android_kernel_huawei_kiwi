@@ -126,6 +126,111 @@ extern long strncpy_from_user_nofault(char *dst, const void __user *unsafe_addr,
 				   long count);
 #endif // #ifndef KSU_OPTIONAL_STRNCPY
 
+/*
+ * 3.10 (Honor 5X): helpers that came after it. Plain versions with the same
+ * behaviour as the upstream ones.
+ */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 19, 0)
+#include <linux/dcache.h>
+static inline bool d_is_reg(const struct dentry *dentry)
+{
+	return dentry->d_inode && S_ISREG(dentry->d_inode->i_mode);
+}
+
+static inline bool d_is_dir(const struct dentry *dentry)
+{
+	return dentry->d_inode && S_ISDIR(dentry->d_inode->i_mode);
+}
+#endif
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 12, 0)
+static inline char *ksu_strchrnul(const char *s, int c)
+{
+	while (*s && *s != (char)c)
+		s++;
+	return (char *)s;
+}
+#define strchrnul ksu_strchrnul
+#endif
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 3, 0)
+/* strscpy(): copy with a NUL, -E2BIG when it had to cut the string */
+static inline ssize_t ksu_strscpy(char *dest, const char *src, size_t count)
+{
+	size_t len;
+
+	if (count == 0)
+		return -E2BIG;
+	len = strnlen(src, count);
+	if (len == count) {
+		memcpy(dest, src, count - 1);
+		dest[count - 1] = '\0';
+		return -E2BIG;
+	}
+	memcpy(dest, src, len + 1);
+	return len;
+}
+#define strscpy ksu_strscpy
+#endif
+
+#ifndef ALIGN_DOWN
+#define ALIGN_DOWN(x, a) ALIGN((x) - ((a) - 1), (a))
+#endif
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 15, 0)
+/* set_groups() still sorts the list itself here */
+#define groups_sort(group_info) do { } while (0)
+#endif
+
+#ifndef replace_fops
+#define replace_fops(f, fops)						\
+	do {								\
+		struct file *__file = (f);				\
+		fops_put(__file->f_op);					\
+		BUG_ON(!(__file->f_op = (fops)));			\
+	} while (0)
+#endif
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 17, 0)
+#include <linux/ktime.h>
+#include <linux/hrtimer.h>
+#ifndef ktime_get_ns
+#define ktime_get_ns() ktime_to_ns(ktime_get())
+#endif
+#endif
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(4, 6, 0)
+#include <linux/compat.h>
+#ifdef CONFIG_COMPAT
+#define in_compat_syscall() is_compat_task()
+#else
+#define in_compat_syscall() false
+#endif
+#endif
+
+#if LINUX_VERSION_CODE < KERNEL_VERSION(3, 12, 0)
+#include <linux/sched.h>
+#include <linux/pid_namespace.h>
+/* parent's tgid as seen from the initial pid namespace */
+static inline pid_t ksu_task_ppid_nr(const struct task_struct *tsk)
+{
+	pid_t pid = 0;
+
+	rcu_read_lock();
+	if (pid_alive((struct task_struct *)tsk))
+		pid = task_tgid_nr_ns(rcu_dereference(tsk->real_parent),
+				      &init_pid_ns);
+	rcu_read_unlock();
+	return pid;
+}
+#define task_ppid_nr ksu_task_ppid_nr
+#endif
+
+/* 3.10: arm64 has no tagged addresses yet */
+#ifndef untagged_addr
+#define untagged_addr(addr) (addr)
+#endif
+
 // Linux >= 5.7
 // task_work_add (struct, struct, enum)
 // Linux pre-5.7

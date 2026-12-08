@@ -1,3 +1,4 @@
+#include "compat/kernel_compat.h"
 #include "hook/patch_memory.h"
 #include "infra/symbol_resolver.h"
 #include "linux/kallsyms.h"
@@ -157,7 +158,7 @@ int escape_with_root_profile(void)
         return -ENOMEM;
     }
 
-    if (cred->euid.val == 0) {
+    if (__kuid_val(cred->euid) == 0) {
         pr_warn("Already root, don't escape!\n");
         ret = -EALREADY;
         goto out_abort_creds;
@@ -169,17 +170,17 @@ int escape_with_root_profile(void)
         goto out_abort_creds;
     }
 
-    profile = ksu_get_root_profile(cred->uid.val);
+    profile = ksu_get_root_profile(__kuid_val(cred->uid));
 
-    cred->uid.val = profile->uid;
-    cred->suid.val = profile->uid;
-    cred->euid.val = profile->uid;
-    cred->fsuid.val = profile->uid;
+    cred->uid = KUIDT_INIT(profile->uid);
+    cred->suid = KUIDT_INIT(profile->uid);
+    cred->euid = KUIDT_INIT(profile->uid);
+    cred->fsuid = KUIDT_INIT(profile->uid);
 
-    cred->gid.val = profile->gid;
-    cred->fsgid.val = profile->gid;
-    cred->sgid.val = profile->gid;
-    cred->egid.val = profile->gid;
+    cred->gid = KGIDT_INIT(profile->gid);
+    cred->fsgid = KGIDT_INIT(profile->gid);
+    cred->sgid = KGIDT_INIT(profile->gid);
+    cred->egid = KGIDT_INIT(profile->gid);
     cred->securebits = 0;
 
     BUILD_BUG_ON(sizeof(profile->capabilities.effective) != sizeof(kernel_cap_t));

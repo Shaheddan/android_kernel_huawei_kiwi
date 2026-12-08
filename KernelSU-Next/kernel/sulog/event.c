@@ -66,7 +66,7 @@ static DEFINE_SPINLOCK(compat_sulog_lock);
 void ksu_compat_sulog(uint8_t sym)
 {
     struct compat_sulog_entry entry = {0};
-    unsigned int uid = current_uid().val;
+    unsigned int uid = __kuid_val(current_uid());
 #if KERNEL_VERSION(4, 19, 0) <= LINUX_VERSION_CODE
     struct timespec64 ts;
 #else
@@ -193,8 +193,8 @@ static void ksu_sulog_fill_task_info(struct ksu_sulog_event *event, __u16 event_
     event->pid = task_pid_nr(current);
     event->tgid = task_tgid_nr(current);
     event->ppid = task_ppid_nr(current);
-    event->uid = current_uid().val;
-    event->euid = current_euid().val;
+    event->uid = __kuid_val(current_uid());
+    event->euid = __kuid_val(current_euid());
     get_task_comm(event->comm, current);
 }
 

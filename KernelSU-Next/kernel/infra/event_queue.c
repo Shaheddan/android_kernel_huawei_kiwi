@@ -9,6 +9,7 @@
 #include <linux/uaccess.h>
 #include <linux/wait.h>
 
+#include "compat/kernel_compat.h"
 #include "infra/event_queue.h"
 
 #include <linux/version.h>

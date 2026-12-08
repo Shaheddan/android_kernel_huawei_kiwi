@@ -9,6 +9,7 @@
 #include <linux/static_key.h>
 #include <linux/slab.h>
 
+#include "compat/kernel_compat.h"
 #include "adb_root.h"
 #include "arch.h"
 #include "policy/feature.h"
