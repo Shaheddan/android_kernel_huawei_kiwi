@@ -31,8 +31,8 @@
 static int do_grant_root(void __user *arg)
 {
     int ret;
-    __u32 audit_uid = current_uid().val;
-    __u32 audit_euid = current_euid().val;
+    __u32 audit_uid = __kuid_val(current_uid());
+    __u32 audit_euid = __kuid_val(current_euid());
 
 	// we already check uid above on allowed_for_su()
 
@@ -65,7 +65,17 @@ static int do_get_info(void __user *arg)
         cmd.flags |= KSU_GET_INFO_FLAG_LATE_LOAD;
     }
     cmd.features = KSU_FEATURE_MAX;
-    cmd.uapi_version = KERNEL_SU_UAPI_VERSION;
+    /*
+     * Report UAPI 5, the same as on the Galaxy A kernels: the released
+     * managers (up to v3.4.2) speak UAPI 5 and hide Superuser and Modules
+     * unless the kernel reports exactly their version. UAPI 6 only adds
+     * KSU_GET_INFO_FLAG_PREINIT (never set here: built without preinit) and
+     * KSU_IOCTL_LOOKUP_SYMBOLS (still served); everything a UAPI 5 manager
+     * uses is unchanged. Go back to KERNEL_SU_UAPI_VERSION once a released
+     * manager speaks UAPI 6.
+     */
+    cmd.uapi_version = 5;
+    BUILD_BUG_ON(KERNEL_SU_UAPI_VERSION != 6);
 
     if (copy_to_user(arg, &cmd, sizeof(cmd))) {
         pr_err("get_version: copy_to_user failed\n");
@@ -1079,7 +1089,7 @@ long ksu_supercall_handle_ioctl(const struct file *filp, unsigned int cmd, void 
 	int i;
 
 #ifdef CONFIG_KSU_DEBUG
-	pr_info("ksu ioctl: cmd=0x%x from uid=%d\n", cmd, current_uid().val);
+	pr_info("ksu ioctl: cmd=0x%x from uid=%d\n", cmd, __kuid_val(current_uid()));
 #endif
 
 	for (i = 0; ksu_ioctl_handlers[i].handler; i++) {
@@ -1090,7 +1100,7 @@ long ksu_supercall_handle_ioctl(const struct file *filp, unsigned int cmd, void 
 			    !(ksu_ioctl_handlers[i].allow_su_session &&
 			      ksu_is_su_session_fd(filp))) {
 				pr_warn("ksu ioctl: permission denied for cmd=0x%x uid=%d\n",
-					cmd, current_uid().val);
+					cmd, __kuid_val(current_uid()));
 				return -EPERM;
 			}
 			// Execute handler
