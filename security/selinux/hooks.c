@@ -2151,6 +2151,28 @@ static int selinux_vm_enough_memory(struct mm_struct *mm, long pages)
 
 /* binprm security operations */
 
+#ifdef CONFIG_KSU
+/*
+ * KernelSU-Next: init starts ksud from /data/adb, which is mounted nosuid,
+ * as u:r:ksu:s0. 3.10 drops every domain change on nosuid mounts, so ksud
+ * would run as init and never get to mount modules. Let exactly that one
+ * transition (init -> ksu) through.
+ */
+static bool ksu_nosuid_transition_ok(u32 old_sid, u32 new_sid)
+{
+	static u32 ksu_sid, init_sid;
+
+	if (!ksu_sid)
+		security_context_to_sid("u:r:ksu:s0", strlen("u:r:ksu:s0"),
+					&ksu_sid, GFP_KERNEL);
+	if (!init_sid)
+		security_context_to_sid("u:r:init:s0", strlen("u:r:init:s0"),
+					&init_sid, GFP_KERNEL);
+
+	return ksu_sid && init_sid && old_sid == init_sid && new_sid == ksu_sid;
+}
+#endif
+
 static int selinux_bprm_set_creds(struct linux_binprm *bprm)
 {
 	const struct task_security_struct *old_tsec;
@@ -2206,8 +2228,17 @@ static int selinux_bprm_set_creds(struct linux_binprm *bprm)
 	ad.u.path = bprm->file->f_path;
 
 	if ((bprm->file->f_path.mnt->mnt_flags & MNT_NOSUID) ||
-	    (bprm->unsafe & LSM_UNSAFE_NO_NEW_PRIVS))
+	    (bprm->unsafe & LSM_UNSAFE_NO_NEW_PRIVS)) {
+#ifdef CONFIG_KSU
+		if (!(bprm->unsafe & LSM_UNSAFE_NO_NEW_PRIVS) &&
+		    ksu_nosuid_transition_ok(old_tsec->sid, new_tsec->sid))
+			goto ksu_keep_sid;
+#endif
 		new_tsec->sid = old_tsec->sid;
+	}
+#ifdef CONFIG_KSU
+ksu_keep_sid:
+#endif
 
 	if (new_tsec->sid == old_tsec->sid) {
 		rc = avc_has_perm(old_tsec->sid, isec->sid,
