@@ -171,6 +171,11 @@ config USER_RETURN_NOTIFIER
 config HAVE_IOREMAP_PROT
 	bool
 
+config HAVE_EBPF_JIT
+	bool
+	help
+	  The architecture's BPF JIT compiles eBPF (not only classic BPF).
+
 config HAVE_KPROBES
 	bool
 
