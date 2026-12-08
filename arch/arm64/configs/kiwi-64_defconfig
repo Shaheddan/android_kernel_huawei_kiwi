@@ -754,3 +754,8 @@ CONFIG_HW_RANDOM=y
 CONFIG_HW_RANDOM_MSM=y
 CONFIG_CRYPTO_DEFLATE=y
 CONFIG_CRYPTO_ANSI_CPRNG=y
+
+# KernelSU-Next, hooked by hand in exec, open, stat, read, input, reboot and the
+# security wrappers (no kprobes or syscall table patching on 3.10).
+CONFIG_KSU=y
+CONFIG_KSU_MANUAL_HOOK=y
