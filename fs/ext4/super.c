@@ -751,6 +751,25 @@ static void dump_orphan_list(struct super_block *sb, struct ext4_sb_info *sbi)
 	}
 }
 
+#ifdef CONFIG_KSU
+/*
+ * KernelSU-Next takes the /proc/fs/ext4 and /sys/fs/ext4 entries of the ext4
+ * image it mounts modules from away early, so the mount is harder to spot.
+ * 4.x has this as ext4_unregister_sysfs() in sysfs.c. With s_proc cleared,
+ * put_super and mballoc skip the /proc entries that are already gone.
+ */
+void ext4_unregister_sysfs(struct super_block *sb)
+{
+	struct ext4_sb_info *sbi = EXT4_SB(sb);
+
+	if (sbi->s_proc) {
+		remove_proc_subtree(sb->s_id, ext4_proc_root);
+		sbi->s_proc = NULL;
+	}
+	kobject_del(&sbi->s_kobj);
+}
+#endif
+
 static void ext4_put_super(struct super_block *sb)
 {
 	struct ext4_sb_info *sbi = EXT4_SB(sb);
