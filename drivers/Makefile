@@ -171,3 +171,9 @@ obj-$(CONFIG_SENSORS_SSC)	+= sensors/
 obj-$(CONFIG_HUAWEI_DRIVERS)    += huawei_platform/
 obj-$(CONFIG_HUAWEI_FACTORY_INFO) += hw_fac_info/
 obj-$(CONFIG_HUAWEI_USB)	+= hwusb/
+
+# KernelSU-Next (legacy branch, vendored in KernelSU-Next/): pin the version the
+# manager sees, there is no KernelSU-Next git repo next to the kernel to count from.
+export KSU_VERSION_OVERRIDE := 33327
+export KSU_VERSION_TAG_OVERRIDE := v3.4.0-legacy
+obj-$(CONFIG_KSU)		+= kernelsu/

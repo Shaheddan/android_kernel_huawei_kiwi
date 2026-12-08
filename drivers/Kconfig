@@ -196,4 +196,6 @@ source "drivers/hw_fac_info/Kconfig"
 
 source "drivers/hwusb/Kconfig"
 
+source "drivers/kernelsu/Kconfig"
+
 endmenu
